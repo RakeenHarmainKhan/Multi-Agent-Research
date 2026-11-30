@@ -48,11 +48,11 @@ export const Settings: React.FC = () => {
             </dl>
             <p className="mt-4 max-w-prose text-sm leading-relaxed text-slate-500">
               The model, API keys and optional pricing are set on the server in{' '}
-              <code className="font-mono text-blue-400">backend/.env</code> (see{' '}
-              <code className="font-mono text-blue-400">backend/.env.example</code>): the{' '}
-              <code className="font-mono text-blue-400">AZURE_OPENAI_*</code> variables select your deployment,{' '}
-              <code className="font-mono text-blue-400">TAVILY_API_KEY</code> enables web search, and{' '}
-              <code className="font-mono text-blue-400">LLM_*_COST_PER_1M_TOKENS</code> enables cost estimates.
+              <code className="font-mono text-slate-200">backend/.env</code> (see{' '}
+              <code className="font-mono text-slate-200">backend/.env.example</code>): the{' '}
+              <code className="font-mono text-slate-200">AZURE_OPENAI_*</code> variables select your deployment,{' '}
+              <code className="font-mono text-slate-200">TAVILY_API_KEY</code> enables web search, and{' '}
+              <code className="font-mono text-slate-200">LLM_*_COST_PER_1M_TOKENS</code> enables cost estimates.
               Keys are never sent from the browser.
             </p>
           </Section>

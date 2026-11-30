@@ -1,4 +1,4 @@
-from app.tools.research import build_citations, number_sources
+from app.tools.research import build_citations, number_sources, split_follow_ups
 
 
 def _sources():
@@ -80,3 +80,14 @@ class TestBuildCitations:
         _, citations = build_citations("[3]", _sources())
         assert citations[0]["url"] == ""
         assert citations[0]["type"] == "academic"
+
+
+class TestSplitFollowUps:
+    def test_cuts_the_list_off_the_answer(self):
+        text = "Answer [1].\n\n**Follow-up questions:**\n- How much? [2]\n2. Why now?\n* Where else?\n- A fourth"
+        assert split_follow_ups(text) == ("Answer [1].", ["How much?", "Why now?", "Where else?"])
+
+    def test_answer_without_a_list_is_unchanged(self):
+        assert split_follow_ups("Just an answer about follow-up questions in general.") == (
+            "Just an answer about follow-up questions in general.", []
+        )

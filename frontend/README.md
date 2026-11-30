@@ -28,7 +28,7 @@ If the frontend runs on a different port or hostname, add its exact browser orig
 
 ## API integration
 
-Chat sends questions to `POST /api/v1/research/stream`. It displays `stage` events while work is in progress, then renders the returned `result` or an error. Dashboard, history and settings read the API's admin and health endpoints.
+Chat sends questions to `POST /api/v1/research/stream`. It displays `stage` events while work is in progress and the answer as `token` events arrive (starting over on `draft_reset`), then replaces that draft with the returned `result` or shows an error. Dashboard, history and settings read the API's admin and health endpoints.
 
 ## Testing
 
@@ -40,4 +40,4 @@ npm run build
 npm run lint
 ```
 
-The last recorded local run passed **89 frontend tests**, as well as build and lint checks.
+The last recorded local run passed **91 frontend tests**, as well as build and lint checks.

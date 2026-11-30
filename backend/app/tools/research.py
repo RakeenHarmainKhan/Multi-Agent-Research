@@ -126,6 +126,21 @@ def number_sources(
 
 
 _CITATION_PATTERN = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
+_FOLLOW_UPS_HEADING = re.compile(r"^[^\w\n]*follow[- ]?up questions[^\w\n]*$", re.IGNORECASE | re.MULTILINE)
+_LIST_MARKER = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s*")
+
+
+def split_follow_ups(text: str) -> Tuple[str, List[str]]:
+    """Cut the trailing "Follow-up questions:" list off an answer. Returns the answer and up to 3 questions."""
+    headings = list(_FOLLOW_UPS_HEADING.finditer(text))
+    if not headings:
+        return text, []
+    questions = []
+    for line in text[headings[-1].end():].splitlines():
+        question = _CITATION_PATTERN.sub("", _LIST_MARKER.sub("", line)).strip().strip("*_").strip()
+        if question:
+            questions.append(question[:200])
+    return text[: headings[-1].start()].rstrip(), questions[:3]
 
 
 def build_citations(report: str, sources: List[Dict[str, Any]]) -> Tuple[str, List[Dict[str, Any]]]:

@@ -121,14 +121,22 @@ describe('sending', () => {
     await screen.findByText(/LoRA adds low-rank updates/);
   });
 
-  it('clears the conversation', async () => {
+  it('streams the draft answer, then replaces it with the final answer', async () => {
+    let finish: (value: typeof RESPONSE) => void = () => {};
+    executeResearch.mockImplementationOnce((_request, onStage, onDraft) => {
+      onStage?.('writer');
+      onDraft?.('Partial draft so far');
+      return new Promise((resolve) => { finish = resolve; });
+    });
     render(<ChatInterface />);
-    const user = await send('what is lora');
+    await send('what is lora');
+    expect(await screen.findByText('Partial draft so far')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Writing the cited answer');
+    finish(RESPONSE);
     await screen.findByText(/LoRA adds low-rank updates/);
-    await user.click(screen.getByRole('button', { name: 'Clear chat' }));
-    expect(screen.queryByText(/LoRA adds low-rank updates/)).not.toBeInTheDocument();
-    expect(screen.getByText('Ask MARA a question')).toBeInTheDocument();
+    expect(screen.queryByText('Partial draft so far')).not.toBeInTheDocument();
   });
+
 });
 
 describe('guardrails', () => {
@@ -179,32 +187,39 @@ describe('guardrails', () => {
   });
 });
 
-describe('sources panel', () => {
-  it('lists cited sources with titles, links and snippets', async () => {
+
+const SOURCES = [
+  { id: 1, type: 'web' as const, title: 'Alpha Blog', url: 'http://alpha.test', content: 'alpha snippet' },
+  { id: 2, type: 'academic' as const, title: 'Paper X', url: '', content: 'paper snippet' },
+  { id: 3, type: 'web' as const, title: 'Gamma Notes', url: 'http://gamma.test', content: 'gamma snippet' },
+];
+
+describe('contact sheet', () => {
+  it('shows every retrieved source as a frame and marks the cited ones', async () => {
+    executeResearch.mockResolvedValueOnce({ ...RESPONSE, citations: RESPONSE.citations.slice(0, 1), sources: SOURCES });
     render(<ChatInterface />);
     await send('what is lora');
-    await screen.findByText(/LoRA adds low-rank updates/);
+    expect(await screen.findByRole('region', { name: 'Sources' })).toHaveTextContent('3 sources retrieved, 1 cited');
+    expect(screen.getByRole('button', { name: 'Source 1, cited: Alpha Blog' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Source 3: Gamma Notes' })).toBeInTheDocument();
+  });
 
-    expect(screen.getByText('Sources (2)')).toBeInTheDocument();
-    const link = screen.getByRole('link', { name: 'Alpha Blog' });
-    expect(link).toHaveAttribute('href', 'http://alpha.test');
+  it('opens a source from its [n] mark, with its link and excerpt', async () => {
+    const { container } = render(<ChatInterface />);
+    const user = await send('what is lora');
+    await screen.findByText(/LoRA adds low-rank updates/);
+    expect(container.querySelector('#cite-1-1')).toBeInTheDocument();
+    await user.click(container.querySelector('sup a[href="#cite-1-1"]')!);
+    expect(screen.getByRole('link', { name: 'Alpha Blog' })).toHaveAttribute('href', 'http://alpha.test');
     expect(screen.getByText('alpha snippet')).toBeInTheDocument();
   });
 
   it('shows sources without a URL (arXiv) as plain titles', async () => {
     render(<ChatInterface />);
-    await send('what is lora');
-    await screen.findByText(/LoRA adds low-rank updates/);
-    expect(screen.getByText('Paper X')).toBeInTheDocument();
+    const user = await send('what is lora');
+    await user.click(await screen.findByRole('button', { name: /Source 2/ }));
+    expect(screen.getByText('paper snippet')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Paper X' })).not.toBeInTheDocument();
-  });
-
-  it('renders the [1] marker in the report as a link to the source card', async () => {
-    const { container } = render(<ChatInterface />);
-    await send('what is lora');
-    await screen.findByText(/LoRA adds low-rank updates/);
-    expect(container.querySelector('sup a[href="#cite-1-1"]')).toBeInTheDocument();
-    expect(container.querySelector('#cite-1-1')).toBeInTheDocument();
   });
 
   it('keeps each answer linked to its own sources after a follow-up', async () => {
@@ -218,24 +233,62 @@ describe('sources panel', () => {
     const { container } = render(<ChatInterface />);
     await send('first question');
     await screen.findByText(/LoRA adds low-rank updates/);
-    await send('second question');
+    const user = await send('second question');
     await screen.findByText(/A different answer/);
-    expect(screen.getByText('Alpha Blog')).toBeInTheDocument();
-    expect(screen.getByText('Second source')).toBeInTheDocument();
-    expect(container.querySelector('sup a[href="#cite-1-1"]')).toBeInTheDocument();
-    expect(container.querySelector('sup a[href="#cite-3-1"]')).toBeInTheDocument();
     expect(container.querySelector('#cite-1-1')).toHaveTextContent('Alpha Blog');
     expect(container.querySelector('#cite-3-1')).toHaveTextContent('Second source');
-    await userEvent.setup().click(container.querySelector('sup a[href="#cite-1-1"]')!);
-    expect(container.querySelector('#cite-1-1')?.closest('details')).toHaveAttribute('open');
-    expect(container.querySelector('#cite-3-1')?.closest('details')).not.toHaveAttribute('open');
+    await user.click(container.querySelector('sup a[href="#cite-1-1"]')!);
+    expect(screen.getByText('alpha snippet')).toBeInTheDocument();
+    expect(screen.queryByText('second snippet')).not.toBeInTheDocument();
   });
 
-  it('hides the panel when the response has no citations', async () => {
+  it('keeps sources past the first twelve behind Show all', async () => {
+    const many = Array.from({ length: 14 }, (_, i) => ({ id: i + 1, type: 'web' as const, title: `Source ${i + 1}`, url: '', content: '' }));
+    const { container } = render(<ChatInterface />);
+    executeResearch.mockResolvedValueOnce({ ...RESPONSE, sources: many });
+    await send('what is lora');
+    await screen.findByText('Show all 14 sources');
+    expect(container.querySelector('#cite-1-14')?.closest('details')).not.toHaveAttribute('open');
+  });
+
+  it('hides the sheet when the answer has no sources', async () => {
     executeResearch.mockResolvedValueOnce({ ...RESPONSE, citations: [] });
     render(<ChatInterface />);
     await send('what is lora');
     await screen.findByText(/LoRA adds low-rank updates/);
-    expect(screen.queryByText(/^Sources \(/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Sources' })).not.toBeInTheDocument();
+  });
+});
+
+describe('route and follow-ups', () => {
+  it('names the route the answer took', async () => {
+    executeResearch.mockResolvedValueOnce({ ...RESPONSE, intent: 'RESEARCH', execution_time: 12.34 });
+    render(<ChatInterface />);
+    await send('what is lora');
+    expect(await screen.findByText('Research report')).toBeInTheDocument();
+    expect(screen.getByText(/12\.3 s/)).toBeInTheDocument();
+  });
+
+  it('asks a suggested follow-up in one click', async () => {
+    executeResearch.mockResolvedValueOnce({ ...RESPONSE, follow_ups: ['How does QLoRA differ?'] });
+    render(<ChatInterface />);
+    const user = await send('what is lora');
+    await user.click(await screen.findByRole('button', { name: 'How does QLoRA differ?' }));
+    await waitFor(() => expect(executeResearch).toHaveBeenCalledTimes(2));
+    expect(executeResearch.mock.calls[1][0]).toMatchObject({ query: 'How does QLoRA differ?' });
+  });
+
+  it('hides the follow-up list while the answer streams in', async () => {
+    let finish: (value: typeof RESPONSE) => void = () => {};
+    executeResearch.mockImplementationOnce((_request, _onStage, onDraft) => {
+      onDraft?.('Answer text\n\nFollow-up questions:\n- Next one?');
+      return new Promise((resolve) => { finish = resolve; });
+    });
+    render(<ChatInterface />);
+    await send('what is lora');
+    expect(await screen.findByText('Answer text')).toBeInTheDocument();
+    expect(screen.queryByText(/Next one/)).not.toBeInTheDocument();
+    finish(RESPONSE);
+    await screen.findByText(/LoRA adds low-rank updates/);
   });
 });

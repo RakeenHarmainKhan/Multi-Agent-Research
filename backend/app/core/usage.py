@@ -22,7 +22,6 @@ class TokenUsageHandler(BaseCallbackHandler):
         self._lock = Lock()
         self.input_tokens = 0
         self.output_tokens = 0
-        self.llm_calls = 0
 
     def on_llm_end(self, response: LLMResult, **kwargs: Any) -> None:
         for generations in response.generations:
@@ -31,9 +30,6 @@ class TokenUsageHandler(BaseCallbackHandler):
                 with self._lock:
                     self.input_tokens += usage.get("input_tokens", 0)
                     self.output_tokens += usage.get("output_tokens", 0)
-        with self._lock:
-            self.llm_calls += 1
-
     def summary(self) -> Dict[str, Any]:
         return {
             "input_tokens": self.input_tokens,

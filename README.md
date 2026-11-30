@@ -274,8 +274,7 @@ These are separate measures, not one overall accuracy score. Claim support is ba
 
 - **Dataset:** 127 cases across 10 domains and four suites; reports break results down by domain and question type.
 - **CI gate:** replays the guardrail dataset offline with a fake LLM. Every harmful case must reach the safety check and be refused in both modes, and benign cases must not be blocked by input rules.
-- **Reliability checks:** 449 backend tests and 89 frontend tests passed locally; CI also runs frontend build and lint checks.
-- **Progress streaming:** server-sent events report workflow stages to the UI while a response is being generated.
+- **Answer streaming:** server-sent events report workflow stages and stream the answer to the UI as it is written.
 
 ### Observability
 
@@ -370,7 +369,7 @@ uvicorn main:app --reload
 # → http://localhost:8000
 ```
 
-`POST /api/v1/research` returns the finished answer. `POST /api/v1/research/stream` takes the same body and returns server-sent events: a `stage` event (`{"stage": "planner"}`) as each agent starts, then one `result` event with the same JSON as `/research`, or an `error` event (`{"detail": ...}`). The chat UI uses the stream to show which agent is working.
+`POST /api/v1/research` returns the finished answer. `POST /api/v1/research/stream` takes the same body and returns server-sent events: a `stage` event (`{"stage": "planner"}`) as each agent starts, `token` events (`{"text": ...}`) with the research report or chat answer as it is written (`draft_reset` means discard the draft so far, e.g. after a retried LLM call; lookup answers are not streamed because they may be rewritten), then one `result` event with the same JSON as `/research`, or an `error` event (`{"detail": ...}`). The final `result` replaces the draft. The chat UI uses the stream to show which agent is working and the answer as it arrives.
 
 
 ## Tech Stack
@@ -413,7 +412,6 @@ MARA/
 │   │   ├── api/        # FastAPI routes & endpoints
 │   │   ├── core/       # Configuration & State
 │   │   ├── tools/      # Search integrations (Tavily)
-│   │   └── db/         # Persistence layer
 │   └── main.py         # Backend entry point
 ├── frontend/           # React + Vite Frontend
 │   ├── src/

@@ -306,7 +306,7 @@ class TestSummarizeResearch:
         s = run.summarize_research(rows)
         assert (s["runs"], s["failed"], s["success_rate"]) == (3, 1, 0.667)
         assert s["latency_p50"] == 10.0 and s["latency_p95"] == 30.0
-        assert s["citation_coverage"] == 0.75 and s["length_200_400_rate"] == 0.5
+        assert s["citation_coverage"] == 0.75 and s["avg_report_words"] == 400
         assert s["planner_fallbacks"] == 1 and s["runs_without_sources"] == 0
         assert "judge" not in s
 
@@ -346,7 +346,7 @@ class TestSummarizeResearch:
             self._row(route="LOOKUP", words=200, structure_ok=False),
         ]
         s = run.summarize_research(rows)
-        assert s["structure_rate"] == 1.0 and s["length_200_400_rate"] == 1.0
+        assert s["structure_rate"] == 1.0 and s["avg_report_words"] == 300
         assert s["route_counts"] == {"RESEARCH": 1, "LOOKUP": 2}
         assert s["lookup_under_120_words_rate"] == 0.5
 

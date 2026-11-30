@@ -30,7 +30,9 @@ class ResearchResponse(BaseModel):
     """Response model for research results."""
     thread_id: str
     status: str
+    intent: Optional[str] = Field(None, description="How the question was answered: CHAT, LOOKUP, RESEARCH or BLOCKED")
     report: Optional[str] = None
+    follow_ups: List[str] = Field(default_factory=list, description="Suggested next questions")
     citations: List[Dict[str, Any]] = Field(default_factory=list)
     sources: List[Dict[str, Any]] = Field(default_factory=list)
     execution_time: Optional[float] = None

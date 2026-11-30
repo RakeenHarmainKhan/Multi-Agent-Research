@@ -45,9 +45,13 @@ class Settings(BaseSettings):
     LLM_INPUT_COST_PER_1M_TOKENS: float | None = None
     LLM_OUTPUT_COST_PER_1M_TOKENS: float | None = None
     MODEL_TEMPERATURE: float = 0.5
-    MAX_TOKENS: int = 2000
-    TIMEOUT: int = 60
+    # A ceiling, not a target: a detailed research report plus the model's reasoning tokens must fit.
+    MAX_TOKENS: int = 6000
+    TIMEOUT: int = 120
     MAX_RETRIES: int = 3
+    # Stream the answer token by token. Turn off for gateways that reject streamed requests;
+    # progress stages and the final answer still arrive, the text just appears all at once.
+    LLM_STREAMING: bool = True
 
     # Research Tools
     TAVILY_API_KEY: str | None = None

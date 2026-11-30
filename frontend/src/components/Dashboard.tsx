@@ -59,7 +59,7 @@ export const Dashboard: React.FC = () => {
           </p>
         </div>
 
-        <dl className="grid grid-cols-2 gap-4 rounded-lg border border-slate-700 bg-slate-900 p-4 sm:grid-cols-4 sm:gap-0 sm:p-2">
+        <dl className="grid grid-cols-2 gap-4 rounded-lg border border-slate-700 bg-slate-900 p-4 lg:grid-cols-4 lg:gap-0 lg:p-2">
           <Metric
             title="Total queries"
             value={stats.total_queries.toLocaleString('en-US')}
@@ -141,9 +141,9 @@ const HealthIndicator: React.FC<HealthIndicatorProps> = ({
   text,
 }) => {
   const statusColor = {
-    healthy: 'bg-green-500',
-    degraded: 'bg-yellow-500',
-    down: 'bg-red-500',
+    healthy: 'bg-green-400',
+    degraded: 'bg-yellow-400',
+    down: 'bg-red-400',
   };
 
   return (

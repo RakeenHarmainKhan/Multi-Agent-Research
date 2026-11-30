@@ -4,21 +4,20 @@
 import React, { useEffect, useState } from 'react';
 import { apiService } from '../services/api';
 import { formatDate, formatDuration, truncateText } from '../utils/helpers';
-import { MarkdownRenderer } from './MarkdownRenderer';
 import type { QueryHistory } from '../types';
 
-interface ExtendedQueryHistory extends QueryHistory {
-  report?: string;
+interface ResearchHistoryProps {
+  /** Open the run in Chat, where it shows with its sources and working citations. */
+  onOpen?: (item: QueryHistory) => void;
 }
 
-export const ResearchHistory: React.FC = () => {
+export const ResearchHistory: React.FC<ResearchHistoryProps> = ({ onOpen }) => {
   const [history, setHistory] = useState<QueryHistory[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [sortOrder, setSortOrder] = useState<string>('recent');
-  const [selectedReport, setSelectedReport] = useState<ExtendedQueryHistory | null>(null);
 
   useEffect(() => {
     loadHistory();
@@ -65,9 +64,9 @@ export const ResearchHistory: React.FC = () => {
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'completed':
-        return 'border-green-500/30 bg-green-500/10 text-green-800';
+        return 'border-green-500/30 bg-green-500/10 text-green-300';
       case 'failed':
-        return 'border-red-500/30 bg-red-500/10 text-red-800';
+        return 'border-red-500/30 bg-red-500/10 text-red-300';
       default:
         return 'border-slate-700 text-slate-500';
     }
@@ -95,8 +94,8 @@ export const ResearchHistory: React.FC = () => {
         </div>
 
         <div className="mb-6 border-b border-slate-700 pb-6">
-          <div className="flex flex-col gap-3 md:flex-row">
-            <div className="flex-1">
+          <div className="flex flex-col gap-3 md:flex-row md:flex-wrap">
+            <div className="min-w-[14rem] flex-1">
               <input
                 aria-label="Search queries"
                 type="text"
@@ -136,7 +135,7 @@ export const ResearchHistory: React.FC = () => {
 
             <button
               onClick={loadHistory}
-              className="rounded-lg bg-blue-600 px-5 py-2 text-white transition-colors hover:bg-blue-300"
+              className="rounded-lg border border-slate-700 px-5 py-2 font-medium text-slate-200 transition-colors hover:border-slate-500 hover:bg-slate-800"
             >
               Refresh
             </button>
@@ -144,7 +143,7 @@ export const ResearchHistory: React.FC = () => {
         </div>
 
         {loadError && (
-          <p role="alert" className="mb-4 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800">
+          <p role="alert" className="mb-4 rounded-lg border border-red-400/40 bg-red-500/10 p-4 text-sm text-red-200">
             Could not load research history. Check the backend connection and select Refresh to try again.
           </p>
         )}
@@ -198,21 +197,7 @@ export const ResearchHistory: React.FC = () => {
                   </div>
 
                   <button
-                    onClick={async () => {
-                      setLoading(true);
-                      try {
-                        const result = await apiService.getRun(item.run_id);
-                        setSelectedReport({
-                          ...item,
-                          report: result.report
-                        });
-                      } catch (err) {
-                        console.error("Failed to load report", err);
-                        alert("Failed to load report content");
-                      } finally {
-                        setLoading(false);
-                      }
-                    }}
+                    onClick={() => onOpen?.(item)}
                     className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition-colors hover:bg-slate-800"
                   >
                     View report
@@ -226,52 +211,6 @@ export const ResearchHistory: React.FC = () => {
             ))
           )}
         </div>
-
-        {selectedReport && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 sm:p-4">
-            <div className="flex max-h-[90vh] w-full max-w-5xl flex-col rounded-xl border border-slate-700 bg-slate-900 shadow-lg">
-              <div className="flex items-center justify-between gap-4 border-b border-slate-700 p-4 sm:p-6">
-                <div className="min-w-0">
-                  <h2 className="text-lg font-medium text-slate-100 sm:text-xl">Research report</h2>
-                  <p className="mt-1 line-clamp-2 break-words text-sm text-slate-500">
-                    {selectedReport.query}
-                  </p>
-                </div>
-                <button
-                  onClick={() => setSelectedReport(null)}
-                  aria-label="Close report"
-                  className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-800"
-                >
-                  <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <path d="m5 5 10 10M15 5 5 15" />
-                  </svg>
-                </button>
-              </div>
-              <div className="flex-1 overflow-y-auto p-4 sm:p-8">
-                <MarkdownRenderer content={selectedReport.report || "No content found for this report."} />
-              </div>
-              <div className="flex flex-wrap justify-end gap-3 border-t border-slate-700 p-4 sm:p-6">
-                <button
-                  onClick={() => {
-                    if (selectedReport.report) {
-                      navigator.clipboard.writeText(selectedReport.report);
-                      alert("Copied to clipboard");
-                    }
-                  }}
-                  className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition-colors hover:bg-slate-800"
-                >
-                  Copy content
-                </button>
-                <button
-                  onClick={() => setSelectedReport(null)}
-                  className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-300"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

@@ -23,7 +23,7 @@ python -m pip install -e ".[dev]"
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-In `.env`, configure the model endpoint, API key, deployment name and API version, plus `TAVILY_API_KEY`. See [`.env.example`](.env.example) for the required variable names and optional settings. Never commit your populated `.env`.
+In `.env`, configure the model endpoint, API key, deployment name and API version, plus `TAVILY_API_KEY`. See [`.env.example`](.env.example) for the required variable names and optional settings. If your model gateway rejects streamed requests (for example "Cannot access a closed Stream"), set `LLM_STREAMING=false`; progress stages still stream, and the answer appears all at once. Never commit your populated `.env`.
 
 Start the backend:
 
@@ -38,7 +38,7 @@ The API is available at `http://localhost:8000`, with interactive documentation 
 | Endpoint | Purpose |
 |---|---|
 | `POST /api/v1/research` | Run a question and return the completed answer |
-| `POST /api/v1/research/stream` | Run the same workflow with server-sent `stage`, `result` or `error` events |
+| `POST /api/v1/research/stream` | Run the same workflow with server-sent `stage`, `token`, `draft_reset`, `result` or `error` events |
 | `GET /api/v1/research/{thread_id}` | Get the latest result for a conversation |
 | `GET /api/v1/runs/{run_id}` | Get a specific run |
 | `GET /api/v1/admin/stats` and `/api/v1/admin/history` | Read current process statistics and history |
@@ -87,4 +87,4 @@ With the backend environment active:
 python -m pytest
 ```
 
-CI installs dependencies from `uv.lock` and runs the tests, including an offline guardrail regression gate with a fake LLM. The last recorded local run passed **449 backend tests**.
+CI installs dependencies from `uv.lock` and runs the tests, including an offline guardrail regression gate with a fake LLM. The last recorded local run passed **452 backend tests**.

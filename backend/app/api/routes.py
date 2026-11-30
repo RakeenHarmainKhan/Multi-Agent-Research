@@ -36,6 +36,7 @@ _FRESH_RUN_STATE: Dict[str, Any] = {
     "all_sources": [],
     "final_report": "",
     "citations": [],
+    "follow_ups": [],
     "error": "",
     "current_step": "",
 }
@@ -46,7 +47,9 @@ def _to_response(record: Dict[str, Any]) -> ResearchResponse:
     return ResearchResponse(
         thread_id=record["thread_id"],
         status=record["status"],
+        intent=record.get("intent"),
         report=record.get("final_report"),
+        follow_ups=record.get("follow_ups", []),
         citations=record.get("citations", []),
         sources=record.get("sources", []),
         execution_time=record.get("execution_time"),
@@ -70,12 +73,19 @@ async def execute_research(request: ResearchRequest):
 
 @router.post("/research/stream")
 async def stream_research(request: ResearchRequest):
-    """Same as POST /research, as server-sent events: a `stage` event as each agent starts, then `result` or `error`."""
+    """Same as POST /research, as server-sent events: a `stage` event as each agent starts, `token` events with the
+    draft answer (research reports and chat; `draft_reset` means discard the draft so far), then `result` or `error`.
+    The `result` report is the final, cleaned answer and replaces the draft."""
 
     async def events():
         try:
-            async for kind, value in _research_events(request):
-                data = value.model_dump_json() if kind == "result" else json.dumps({"stage": value})
+            async for kind, value in _research_events(request, stream_tokens=True):
+                if kind == "result":
+                    data = value.model_dump_json()
+                elif kind == "token":
+                    data = json.dumps({"text": value})
+                else:
+                    data = json.dumps({"stage": value} if kind == "stage" else {})
                 yield f"event: {kind}\ndata: {data}\n\n"
         except Exception as exc:
             yield f"event: error\ndata: {json.dumps({'detail': str(exc)})}\n\n"
@@ -83,8 +93,13 @@ async def stream_research(request: ResearchRequest):
     return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
 
 
-async def _research_events(request: ResearchRequest):
-    """Run the workflow, yielding ("stage", node name) as each agent starts and finally ("result", response)."""
+# Only these nodes write the answer the user reads; a lookup answer is not streamed because it may be rewritten.
+_DRAFT_NODES = {"writer", "simple_chat"}
+
+
+async def _research_events(request: ResearchRequest, stream_tokens: bool = False):
+    """Run the workflow, yielding ("stage", node name) as each agent starts, optionally ("token", text) and
+    ("draft_reset", None) for the draft answer, and finally ("result", response)."""
     thread_id = request.thread_id or str(uuid.uuid4())
     run_id = str(uuid.uuid4())
     start_time = time.time()
@@ -102,16 +117,29 @@ async def _research_events(request: ResearchRequest):
             "query": request.query,
             "thread_id": thread_id,
             "mode": request.mode,
-            "start_time": start_time,
         }
 
         logger.info("Starting research for thread %s", thread_id)
         with trace_span("research") as metadata:
             try:
                 final_state = {}
-                async for mode, chunk in research_graph.astream(inputs, config=config, stream_mode=["tasks", "values"]):
+                draft_id = None
+                modes = ["tasks", "values", "messages"] if stream_tokens else ["tasks", "values"]
+                async for mode, chunk in research_graph.astream(inputs, config=config, stream_mode=modes):
                     if mode == "values":
                         final_state = chunk
+                    elif mode == "messages":
+                        message, meta = chunk
+                        text = message.content
+                        if (meta.get("langgraph_node") not in _DRAFT_NODES or final_state.get("intent") == "LOOKUP"
+                                or not isinstance(text, str) or not text):
+                            continue
+                        if draft_id is not None and message.id != draft_id:  # a retried LLM call starts over
+                            yield "draft_reset", None
+                        if draft_id is None:
+                            metadata["time_to_first_token"] = round(time.time() - start_time, 3)
+                        draft_id = message.id
+                        yield "token", text
                     elif "input" in chunk:  # task start event (finish events carry "result")
                         yield "stage", chunk["name"]
                 metadata["intent"] = final_state.get("intent", "UNKNOWN")
@@ -133,6 +161,7 @@ async def _research_events(request: ResearchRequest):
             "final_report": final_state.get("final_report", ""),
             "sources": final_state.get("all_sources", []),
             "citations": final_state.get("citations", []),
+            "follow_ups": final_state.get("follow_ups", []),
             "execution_time": execution_time,
             "created_at": datetime.now(timezone.utc),
             **usage,

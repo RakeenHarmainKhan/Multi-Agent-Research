@@ -1,6 +1,7 @@
 /**
  * Utility functions for formatting and data manipulation.
  */
+import type { Citation, Source } from '../types';
 
 /**
  * Format execution time in human-readable format
@@ -11,17 +12,6 @@ export const formatDuration = (seconds: number): string => {
   const minutes = Math.floor(seconds / 60);
   const remainingSeconds = Math.round(seconds % 60);
   return `${minutes}m ${remainingSeconds}s`;
-};
-
-/**
- * Format cost with currency
- */
-export const formatCost = (cost: number): string => {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-  }).format(cost);
 };
 
 /**
@@ -47,26 +37,6 @@ export const truncateText = (text: string, maxLength: number): string => {
 };
 
 /**
- * Generate random thread ID
- */
-export const generateThreadId = (): string => {
-  return `thread_${Date.now()}_${Math.random().toString(36).substring(7)}`;
-};
-
-/**
- * Copy text to clipboard
- */
-export const copyToClipboard = async (text: string): Promise<boolean> => {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch (err) {
-    console.error('Failed to copy:', err);
-    return false;
-  }
-};
-
-/**
  * Download text as file
  */
 export const downloadTextFile = (
@@ -83,4 +53,36 @@ export const downloadTextFile = (
   link.click();
   document.body.removeChild(link);
   window.URL.revokeObjectURL(url);
+};
+
+/** One retrieved source on the contact sheet. */
+export interface Frame {
+  id: number;
+  type: string;
+  title: string;
+  url: string;
+  excerpt: string;
+}
+
+/** Hostname without www, or '' for a missing or invalid URL. */
+export const hostOf = (url: string): string => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+};
+
+/** All retrieved sources as frames; answers without the full list fall back to their citations. */
+export const framesFor = (sources: Source[], citations: Citation[]): Frame[] => {
+  if (sources.length === 0) {
+    return citations.map((c) => ({ id: c.id, type: c.type, title: c.title || hostOf(c.url) || 'Untitled source', url: c.url, excerpt: c.snippet }));
+  }
+  return sources.map((s) => ({
+    id: s.id,
+    type: s.type,
+    title: s.title || hostOf(s.url ?? '') || 'Untitled source',
+    url: s.url ?? '',
+    excerpt: (s.content ?? '').slice(0, 600),
+  }));
 };

@@ -255,7 +255,7 @@ def summarize_research(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
         "citation_coverage": rate(sum(r["cited_claims"] for r in ok), sum(r["claims"] for r in ok)),
         # the report format is only asked of research answers; a lookup answer is short and has no headings
         "structure_rate": rate(sum(r["structure_ok"] for r in reports), len(reports)),
-        "length_200_400_rate": rate(sum(200 <= r["words"] <= 400 for r in reports), len(reports)),
+        "avg_report_words": round(sum(r["words"] for r in reports) / len(reports)) if reports else 0,
         "avg_sources": round(sum(r["sources"]["total"] for r in ok) / len(ok), 1) if ok else 0,
         "avg_domains": round(sum(r["sources"]["domains"] for r in ok) / len(ok), 1) if ok else 0,
         "runs_without_sources": sum(r["sources"]["total"] == 0 for r in rows if "sources" in r),

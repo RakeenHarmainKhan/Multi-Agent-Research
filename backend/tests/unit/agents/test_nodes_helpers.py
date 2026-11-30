@@ -51,6 +51,19 @@ def test_llm_client_is_reused(monkeypatch):
         nodes._cached_llm.cache_clear()
 
 
+def test_llm_streaming_can_be_turned_off_for_gateways_that_reject_it(monkeypatch):
+    nodes._cached_llm.cache_clear()
+    created = []
+    monkeypatch.setattr(type(nodes.settings), "missing_llm_settings", lambda self: [])
+    monkeypatch.setattr(nodes.settings, "LLM_STREAMING", False)
+    monkeypatch.setattr(nodes, "AzureChatOpenAI", lambda **kwargs: created.append(kwargs) or object())
+    try:
+        nodes._build_llm()
+        assert created[0]["disable_streaming"] is True
+    finally:
+        nodes._cached_llm.cache_clear()
+
+
 def test_llm_retries_are_attributed_to_the_current_stage(monkeypatch):
     from app.agents.workflow import _timed_node
 

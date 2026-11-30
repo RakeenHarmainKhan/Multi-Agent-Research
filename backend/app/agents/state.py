@@ -45,12 +45,11 @@ class ResearchState(TypedDict, total=False):
     # Final outputs
     final_report: str
     citations: List[Dict[str, str]]
+    follow_ups: List[str]  # suggested next questions, cut off the end of the answer
 
     # Chat history (for context)
     messages: List[ConversationMessage]
 
     # Tracking
-    start_time: float
-    end_time: float
     current_step: str
     error: str

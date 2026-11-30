@@ -40,6 +40,12 @@ class TestWriter:
         assert [s["id"] for s in out["all_sources"]] == [1, 2, 3]
         assert out["current_step"] == "completed"
 
+    def test_follow_ups_are_split_off_before_citations(self, fake_llm):
+        fake_llm.reply = "Claim [1].\n\nFollow-up questions:\n- Next one?"
+        out = nodes.writer_node({"query": "q", "web_results": WEB, "academic_results": []})
+        assert out["final_report"] == "Claim [1]."
+        assert out["follow_ups"] == ["Next one?"]
+
     def test_prompt_lists_every_source_with_its_number(self, fake_llm, prompt_text):
         nodes.writer_node({"query": "q", "web_results": WEB, "academic_results": ACADEMIC})
         prompt = prompt_text(fake_llm.prompts[0])
@@ -366,6 +372,12 @@ class TestSimpleChat:
     def test_chat_prompt_asks_for_dollar_latex(self, fake_llm, prompt_text):
         nodes.simple_chat_node({"query": "q", "intent": "CHAT", "messages": []})
         assert "$...$" in prompt_text(fake_llm.prompts[0])
+
+    def test_follow_ups_stay_out_of_the_answer_and_history(self, fake_llm):
+        fake_llm.reply = "Answer.\nFollow-up questions:\n- More?"
+        out = nodes.simple_chat_node({"query": "q", "intent": "CHAT", "messages": []})
+        assert out["final_report"] == "Answer." and out["messages"][-1]["content"] == "Answer."
+        assert out["follow_ups"] == ["More?"]
 
     def test_failure_returns_error_message(self, fake_llm):
         fake_llm.error = RuntimeError("down")

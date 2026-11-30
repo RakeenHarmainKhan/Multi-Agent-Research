@@ -74,6 +74,11 @@ class TestResearchEndpoint:
         assert body["sources"][0]["id"] == 1
         assert body["thread_id"]
 
+    def test_returns_route_and_follow_ups(self, client, graph):
+        graph.state = {**graph.state, "follow_ups": ["Next?"]}
+        body = client.post("/api/v1/research", json={"query": "lora"}).json()
+        assert body["intent"] == "RESEARCH" and body["follow_ups"] == ["Next?"]
+
     def test_mode_defaults_to_auto(self, client, graph):
         client.post("/api/v1/research", json={"query": "lora"})
         assert graph.inputs["mode"] == "auto"
@@ -155,6 +160,37 @@ class TestResearchStream:
 
     def test_invalid_request_is_rejected_before_streaming(self, client, graph):
         assert client.post("/api/v1/research/stream", json={"query": ""}).status_code == 422
+
+    @staticmethod
+    def _graph_with_tokens(monkeypatch, intent, chunks):
+        from langchain_core.messages import AIMessageChunk
+
+        class TokenGraph(FakeGraph):
+            async def astream(self, inputs, config=None, stream_mode=None):
+                yield "values", {**self.state, "intent": intent}
+                for message_id, node, text in chunks:
+                    yield "messages", (AIMessageChunk(content=text, id=message_id), {"langgraph_node": node})
+                yield "values", {**self.state, "intent": intent}
+
+        monkeypatch.setattr(routes, "research_graph", TokenGraph())
+
+    def test_streams_only_the_answer_and_resets_the_draft_when_the_writer_retries(self, client, monkeypatch):
+        self._graph_with_tokens(monkeypatch, "RESEARCH", [
+            ("plan", "planner", '{"steps"'),
+            ("try1", "writer", "Half"),
+            ("try2", "writer", "Full "),
+            ("try2", "writer", "answer"),
+        ])
+        events = _sse(client.post("/api/v1/research/stream", json={"query": "q"}).text)
+        drafts = [(kind, data.get("text")) for kind, data in events if kind in {"token", "draft_reset"}]
+        assert drafts == [("token", "Half"), ("draft_reset", None), ("token", "Full "), ("token", "answer")]
+        assert events[-1][0] == "result"
+
+    def test_a_lookup_answer_is_not_streamed_because_it_may_be_rewritten(self, client, monkeypatch):
+        self._graph_with_tokens(monkeypatch, "LOOKUP", [("w", "writer", "Draft")])
+        events = _sse(client.post("/api/v1/research/stream", json={"query": "q"}).text)
+        assert not any(kind == "token" for kind, _ in events)
+
     def test_get_saved_result(self, client, graph):
         tid = client.post("/api/v1/research", json={"query": "q"}).json()["thread_id"]
         r = client.get(f"/api/v1/research/{tid}")
@@ -213,9 +249,20 @@ class TestUsageAccounting:
         import json
 
         from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-        from langchain_core.messages import AIMessage
+        from langchain_core.messages import AIMessage, AIMessageChunk
+        from langchain_core.outputs import ChatGenerationChunk
 
         from app.agents import nodes
+
+        class UsageFakeChatModel(GenericFakeChatModel):
+            """Like the OpenAI client with stream_usage=True: usage arrives on the last streamed chunk."""
+
+            def _stream(self, messages, stop=None, run_manager=None, **kwargs):
+                message = next(self.messages)
+                *words, last = message.content.split(" ")
+                for word in words:
+                    yield ChatGenerationChunk(message=AIMessageChunk(content=word + " "))
+                yield ChatGenerationChunk(message=AIMessageChunk(content=last, usage_metadata=message.usage_metadata))
 
         def reply(text, i, o):
             return AIMessage(
@@ -230,7 +277,7 @@ class TestUsageAccounting:
                 reply("Fact [1].", 300, 80),  # writer
             ]
         )
-        monkeypatch.setattr(nodes, "_build_llm", lambda: GenericFakeChatModel(messages=replies))
+        monkeypatch.setattr(nodes, "_build_llm", lambda: UsageFakeChatModel(messages=replies))
 
         class Web:
             def invoke(self, q):
@@ -243,11 +290,16 @@ class TestUsageAccounting:
         assert body["input_tokens"] == 450
         assert body["output_tokens"] == 110
 
-    def test_stream_reports_each_agent_in_order(self, client, real_graph):
+    def test_stream_reports_each_agent_in_order_and_streams_only_the_report(self, client, real_graph):
         events = _sse(client.post("/api/v1/research/stream", json={"query": "q", "mode": "research"}).text)
         stages = [data["stage"] for kind, data in events if kind == "stage"]
         assert stages == ["input_guard", "intent_classifier", "planner", "researcher", "writer"]
+        assert "".join(data["text"] for kind, data in events if kind == "token") == "Fact [1]."
         assert events[-1][0] == "result" and events[-1][1]["input_tokens"] == 450
+
+    def test_research_endpoint_streams_no_tokens(self, client, real_graph):
+        body = client.post("/api/v1/research", json={"query": "q", "mode": "research"}).json()
+        assert body["report"] == "Fact [1]."
 
     def test_cost_is_null_without_pricing(self, client, real_graph):
         body = client.post("/api/v1/research", json={"query": "q", "mode": "research"}).json()

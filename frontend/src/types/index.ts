@@ -8,6 +8,12 @@ export interface Message {
   content: string;
   timestamp: Date;
   citations?: Citation[];
+  /** Every source retrieved for this answer, cited or not. */
+  sources?: Source[];
+  /** Route the backend took: CHAT, LOOKUP or RESEARCH. */
+  intent?: string;
+  followUps?: string[];
+  executionTime?: number;
 }
 
 export interface Citation {
@@ -49,6 +55,8 @@ export interface ResearchResponse {
   report?: string;
   citations: Citation[];
   sources: Source[];
+  intent?: string | null;
+  follow_ups?: string[];
   execution_time?: number;
   input_tokens?: number;
   output_tokens?: number;
