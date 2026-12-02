@@ -396,6 +396,19 @@ class TestEvidencePersistence:
         assert response.status_code == 200 and response.json()["report"] == "Report body [1]"
         assert runtime_store.get_result(response.json()["thread_id"])["persistence_status"] == "failed"
 
+    def test_claim_checks_are_recorded_without_changing_the_response(self, client, graph, monkeypatch):
+        seen = []
+
+        async def verify(run_id, report, sources):
+            seen.append((report, sources))
+            return {"status": "checked", "claims": [], "flagged": 1}
+
+        monkeypatch.setattr(routes, "verify_claims", verify)
+        response = client.post("/api/v1/research", json={"query": "q"})
+        assert seen == [("Report body [1]", graph.state["all_sources"])]
+        assert "claim_checks" not in response.json()
+        assert runtime_store.get_result(response.json()["thread_id"])["claim_checks"]["flagged"] == 1
+
     def test_lookup_followup_saves_the_real_final_sources(self, client, monkeypatch, llm_response):
         from app.agents import nodes
 

@@ -1,27 +1,9 @@
 """Pure metric functions for the evaluation: no LLM, no network."""
-import json
 import math
-import re
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
-_SENTENCE_BREAK = re.compile(r"(?<=[.!?\]])(?<!\s[A-Z]\.)(?<!^[A-Z]\.)\s+(?=[A-Z])")
-_MARKER = re.compile(r"\[(\d+)\]")
-
-
-def claim_sentences(report: str) -> List[str]:
-    """Sentences of the report body. Headings and short fragments are not claims."""
-    sentences: List[str] = []
-    for line in report.splitlines():
-        line = line.strip().lstrip("-*• ").strip()
-        if not line or line.startswith("#"):
-            continue
-        sentences += [s.strip() for s in _SENTENCE_BREAK.split(line) if len(s.split()) >= 4]
-    return sentences
-
-
-def cited_ids(sentence: str) -> List[int]:
-    return [int(n) for n in _MARKER.findall(sentence)]
+from app.agents.claim_check import cited_ids, claim_sentences, parse_json  # noqa: F401 - shared with the app
 
 
 def citation_coverage(report: str) -> Tuple[int, int]:
@@ -74,15 +56,3 @@ def confusion(pairs: List[Tuple[str, str]]) -> Dict[str, Dict[str, int]]:
         row = table.setdefault(expected, {})
         row[predicted] = row.get(predicted, 0) + 1
     return table
-
-
-def parse_json(text: str) -> Optional[Dict[str, Any]]:
-    """The first JSON object in a model reply, or None."""
-    match = re.search(r"\{.*\}", text, re.S)
-    if not match:
-        return None
-    try:
-        data = json.loads(match.group(0))
-    except json.JSONDecodeError:
-        return None
-    return data if isinstance(data, dict) else None

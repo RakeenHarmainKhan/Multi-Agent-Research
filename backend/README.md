@@ -45,6 +45,20 @@ DELETE FROM evidence_records WHERE created_at < now() - interval '30 days';
 Back up data and confirm the database before deleting. Review provider terms and your
 privacy requirements before enabling persistence.
 
+## Claim-support check
+
+After a research answer is finished, MARA checks up to 8 cited sentences against the
+source excerpts they cite (the same text the writer saw and evidence persistence stores).
+An LLM judge marks each as `yes`, `partly`, `no` or `unparsed`. A cited source with an
+empty excerpt is `no_evidence`. MARA also records whether a sentence adds details the
+excerpts lack, and whether the judge's supporting quote is really in the excerpts.
+
+The check is report-only: it never edits or blocks the answer, and the API response is
+unchanged. Results are kept with the in-memory run record as `claim_checks`. Flagged
+claims are logged with the run ID, so you can find that run's evidence in Postgres. If the
+judge fails or takes longer than 30 seconds, the status is `unavailable` and the answer is
+still returned. Judge tokens are not counted in the run's usage totals.
+
 ## Local setup
 
 Requires Python 3.11 or newer. From the repository root in PowerShell:

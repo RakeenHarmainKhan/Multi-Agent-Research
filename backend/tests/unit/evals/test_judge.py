@@ -1,5 +1,6 @@
 import pytest
 
+from app.agents import claim_check
 from evals import judge
 
 
@@ -14,6 +15,7 @@ def reply(monkeypatch, llm_response):
             return llm_response(text)
 
         monkeypatch.setattr(judge, "_invoke_with_llm", fake)
+        monkeypatch.setattr(claim_check, "_invoke_with_llm", fake)
 
     return set_reply
 

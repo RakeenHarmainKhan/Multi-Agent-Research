@@ -1,5 +1,6 @@
 """API routes for research execution and lightweight admin data."""
 from datetime import datetime, timezone
+import asyncio
 import json
 import logging
 import time
@@ -9,6 +10,7 @@ from typing import Any, Dict
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
+from app.agents.claim_check import verify_claims
 from app.agents.workflow import research_graph
 from app.api.models import HealthCheck, ResearchRequest, ResearchResponse, SystemStats
 from app.core.config import settings
@@ -148,7 +150,10 @@ async def _research_events(request: ResearchRequest, stream_tokens: bool = False
             finally:
                 usage = usage_handler.summary()
                 metadata.update(input_tokens=usage["input_tokens"], output_tokens=usage["output_tokens"])
-        persistence_status = await persist_evidence(run_id, final_state.get("all_sources") or [])
+        persistence_status, claim_checks = await asyncio.gather(
+            persist_evidence(run_id, final_state.get("all_sources") or []),
+            verify_claims(run_id, final_state.get("final_report", ""), final_state.get("all_sources") or []),
+        )
         execution_time = time.time() - start_time
         usage = usage_handler.summary()
 
@@ -163,6 +168,7 @@ async def _research_events(request: ResearchRequest, stream_tokens: bool = False
             "final_report": final_state.get("final_report", ""),
             "sources": final_state.get("all_sources", []),
             "persistence_status": persistence_status,
+            "claim_checks": claim_checks,
             "citations": final_state.get("citations", []),
             "follow_ups": final_state.get("follow_ups", []),
             "execution_time": execution_time,
