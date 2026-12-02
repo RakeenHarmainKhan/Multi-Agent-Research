@@ -61,6 +61,10 @@ class Settings(BaseSettings):
     # Workflow behavior
     HISTORY_LIMIT: int = 100
 
+    # Optional evidence persistence
+    DATABASE_URL: str = ""
+    DATABASE_MIGRATION_URL: str = ""
+
     # Optional metadata-only tracing
     LANGFUSE_ENABLED: bool = False
     LANGFUSE_PUBLIC_KEY: str = ""

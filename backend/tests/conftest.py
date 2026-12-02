@@ -11,6 +11,8 @@ import os
 os.environ["TAVILY_API_KEY"] = ""
 os.environ["LANGFUSE_ENABLED"] = "false"
 os.environ["BACKEND_CORS_ORIGINS"] = "http://localhost:5173,https://*.vercel.app"
+os.environ["DATABASE_URL"] = ""
+os.environ["DATABASE_MIGRATION_URL"] = ""
 
 from types import SimpleNamespace  # noqa: E402
 

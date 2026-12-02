@@ -363,6 +363,75 @@ class TestRunIsolationWithinAThread:
         assert second["citations"] == []
         assert second["sources"] == []
 
+
+class TestEvidencePersistence:
+    def test_final_sources_are_saved_with_separate_run_ids_for_a_reused_thread(self, client, graph, monkeypatch):
+        saved = []
+
+        async def persist(run_id, sources):
+            saved.append((run_id, sources))
+            return "success"
+
+        monkeypatch.setattr(routes, "persist_evidence", persist)
+        client.post("/api/v1/research", json={"query": "first", "thread_id": "same"})
+        graph.state = {
+            **graph.state,
+            "intent": "LOOKUP",
+            "all_sources": [
+                {"id": 1, "type": "web", "title": "Follow-up", "url": "https://followup", "content": "new"},
+                {"id": 2, "type": "web", "title": "Original", "url": "https://original", "content": "extracted"},
+            ],
+        }
+        client.post("/api/v1/research", json={"query": "second", "thread_id": "same"})
+        assert saved[0][0] != saved[1][0]
+        assert saved[1][1] == graph.state["all_sources"]
+        assert runtime_store.get_run(saved[1][0])["persistence_status"] == "success"
+
+    def test_failed_persistence_does_not_change_the_answer(self, client, graph, monkeypatch):
+        async def persist(run_id, sources):
+            return "failed"
+
+        monkeypatch.setattr(routes, "persist_evidence", persist)
+        response = client.post("/api/v1/research", json={"query": "q"})
+        assert response.status_code == 200 and response.json()["report"] == "Report body [1]"
+        assert runtime_store.get_result(response.json()["thread_id"])["persistence_status"] == "failed"
+
+    def test_lookup_followup_saves_the_real_final_sources(self, client, monkeypatch, llm_response):
+        from app.agents import nodes
+
+        def llm(state, prompts):
+            if "You route questions" in str(prompts[0].content):
+                return llm_response(json.dumps({
+                    "intent": "LOOKUP", "requires_web": True, "requires_academic": False,
+                    "search_query": "initial search", "reasoning": "r",
+                }))
+            return llm_response("Answer [1].")
+
+        class Web:
+            def invoke(self, query):
+                return [{"title": query, "url": f"https://{query.replace(' ', '-')}.test", "content": query}]
+
+        reviews = iter([
+            nodes.LookupReview(answered=False, followup_query="followup search"),
+            nodes.LookupReview(answered=True),
+        ])
+        monkeypatch.setattr(nodes, "_invoke_with_llm", llm)
+        monkeypatch.setattr(nodes, "web_search", Web())
+        monkeypatch.setattr(nodes, "_review_lookup", lambda state, report: next(reviews))
+        monkeypatch.setattr(nodes, "_extract_lookup_passage", lambda results, query: (None, {"outcome": "no_content"}))
+        saved = []
+
+        async def persist(run_id, sources):
+            saved.extend(sources)
+            return "success"
+
+        monkeypatch.setattr(routes, "persist_evidence", persist)
+        response = client.post("/api/v1/research", json={"query": "What happened?"})
+        assert response.status_code == 200
+        assert [(s["id"], s["title"]) for s in saved] == [(1, "followup search"), (2, "initial search")]
+        assert response.json()["citations"][0]["title"] == "followup search"
+
+
 class TestGuardrailsApi:
     def test_rule_blocked_query_returns_a_refusal_with_status_blocked(self, client):
         """Real graph, no LLM needed: the input rules refuse before any model call."""

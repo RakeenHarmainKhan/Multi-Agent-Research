@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from app.agents.workflow import research_graph
 from app.api.models import HealthCheck, ResearchRequest, ResearchResponse, SystemStats
 from app.core.config import settings
+from app.core.evidence import persist_evidence
 from app.core.runtime_store import runtime_store
 from app.core.usage import TokenUsageHandler
 from app.guardrails import redact_pii
@@ -147,6 +148,7 @@ async def _research_events(request: ResearchRequest, stream_tokens: bool = False
             finally:
                 usage = usage_handler.summary()
                 metadata.update(input_tokens=usage["input_tokens"], output_tokens=usage["output_tokens"])
+        persistence_status = await persist_evidence(run_id, final_state.get("all_sources") or [])
         execution_time = time.time() - start_time
         usage = usage_handler.summary()
 
@@ -160,6 +162,7 @@ async def _research_events(request: ResearchRequest, stream_tokens: bool = False
             "intent": final_state.get("intent", "UNKNOWN"),
             "final_report": final_state.get("final_report", ""),
             "sources": final_state.get("all_sources", []),
+            "persistence_status": persistence_status,
             "citations": final_state.get("citations", []),
             "follow_ups": final_state.get("follow_ups", []),
             "execution_time": execution_time,

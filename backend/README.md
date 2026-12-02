@@ -11,6 +11,40 @@ The backend runs MARA's research workflow using FastAPI, LangGraph, OpenAI GPT-5
 
 Run history and conversation state are stored in memory and reset when the backend restarts.
 
+## Optional evidence persistence
+
+MARA can save the final numbered sources used by research and lookup answers to PostgreSQL.
+This does not persist reports, run history, or conversation checkpoints, and it does not
+verify that a source supports a claim. If the writer fails before producing its final
+sources, those sources are not saved.
+
+Set `DATABASE_URL` to a pooled Neon PostgreSQL connection string and
+`DATABASE_MIGRATION_URL` to its direct connection string in `.env`, then run:
+
+```powershell
+python -m alembic upgrade head
+```
+
+The migration uses `DATABASE_URL` if the direct URL is not set. Never commit connection
+strings. Without `DATABASE_URL`, answers work as before. If a database write fails or
+times out, the answer still completes; check backend logs for the run ID and persistence
+outcome. No public evidence-reading API is provided.
+Retrieval timestamps are left empty because the current search pipeline does not record them.
+For Neon URLs that require channel binding, the async driver instead verifies the server
+certificate and hostname (`verify-full`); the direct migration connection uses the URL as-is.
+
+The table stores the source excerpts, URLs and search queries MARA already uses, which
+may contain sensitive information. Do not store full pages or credentials. The intended
+development retention period is 30 days, but **cleanup is manual**, not automatic.
+For example, after connecting to the correct database, delete expired evidence with:
+
+```sql
+DELETE FROM evidence_records WHERE created_at < now() - interval '30 days';
+```
+
+Back up data and confirm the database before deleting. Review provider terms and your
+privacy requirements before enabling persistence.
+
 ## Local setup
 
 Requires Python 3.11 or newer. From the repository root in PowerShell:
@@ -86,5 +120,10 @@ With the backend environment active:
 ```powershell
 python -m pytest
 ```
+
+For the PostgreSQL integration test, set `MARA_TEST_DATABASE_URL` in the environment to
+a **dedicated test database** whose user can create and drop schemas. The test creates
+and removes an isolated schema and verifies the migration and snapshot transactions.
+Without that variable the PostgreSQL test is skipped.
 
 CI installs dependencies from `uv.lock` and runs the tests, including an offline guardrail regression gate with a fake LLM. The last recorded local run passed **452 backend tests**.
